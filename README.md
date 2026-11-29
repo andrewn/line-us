@@ -15,6 +15,29 @@ resolve, pass the IP address from your router.
     line-us> await lineus.getPosition()
     line-us> await lineus.send("M115")
 
+## WiFi setup without the app
+
+The device takes WiFi credentials over the same G-code interface.
+
+1. Put it in setup mode (red light). It starts there when it has no
+   usable network; otherwise long-press the button.
+2. Join the `Line-us-Setup` WiFi network from your computer.
+3. Connect to the device at the gateway address of that network
+   (probably `192.168.4.1`) and hand over the credentials:
+
+       bin/line-us 192.168.4.1
+       line-us> await lineus.listNetworks()
+       line-us> await lineus.addNetwork("my-ssid", "my-password")
+
+The device then leaves setup mode to join your network, so the
+connection dropping is normal. Blue light means it worked; flashing red
+means the password was wrong and nothing was stored. The G-code spec
+gives no way to quote values, so SSIDs and passwords containing spaces
+are rejected here. The device is 2.4 GHz only.
+
+`await lineus.forgetNetwork("my-ssid")` (or `"*"`) removes stored
+networks.
+
 ## Library
 
     const connect = require("line-us");
@@ -28,7 +51,8 @@ Commands resolve with the parsed response and reject with a
 
 ## Coordinates
 
-Units are roughly 0.1 mm. `z` is `0` for pen down and `1000` for pen up.
+Units are roughly 0.1 mm. `z` below 500 is pen down; use `0` for down and
+`1000` for up. `draw` sends `G01`, a straight line at drawing speed.
 Home is `x: 1000, y: 1000, z: 1000`. The drawable area is approximately
 `x` 650 to 1775 and `y` -1000 to 1000.
 

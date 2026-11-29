@@ -70,7 +70,7 @@ describe("protocol", () => {
 
     const response = await lineus.draw({ x: 1000, y: 1000, z: 1000 });
 
-    assert.deepEqual(received, ["G00 X1000 Y1000 Z1000"]);
+    assert.deepEqual(received, ["G01 X1000 Y1000 Z1000"]);
     assert.equal(response.STATUS, "ok");
     assert.equal(response.X, "1000");
   });
@@ -112,6 +112,46 @@ describe("protocol", () => {
     respond = (command, write, socket) => socket.destroy();
 
     await assert.rejects(lineus.home(), /closed/);
+  });
+
+  test("stores a WiFi network", async () => {
+    const received = [];
+    respond = (command, write) => {
+      received.push(command);
+      write("ok\r\n\0");
+    };
+
+    const response = await lineus.addNetwork("my-ssid", "secret");
+
+    assert.deepEqual(received, ["M587 Smy-ssid Psecret"]);
+    assert.equal(response.STATUS, "ok");
+  });
+
+  test("treats the device leaving after M587 as expected", async () => {
+    respond = (command, write, socket) => socket.destroy();
+
+    const response = await lineus.addNetwork("my-ssid", "secret");
+
+    assert.equal(response.STATUS, "disconnected");
+  });
+
+  test("gives up waiting if the device goes quiet after M587", async () => {
+    respond = () => {};
+
+    const response = await lineus.addNetwork("my-ssid", "secret", {
+      timeout: 20
+    });
+
+    assert.equal(response.STATUS, "no-response");
+  });
+
+  test("lists WiFi networks", async () => {
+    respond = (command, write) => write("ok my-ssid:1 other:2\r\n\0");
+
+    const response = await lineus.listNetworks();
+
+    assert.equal(response["my-ssid"], "1");
+    assert.equal(response.other, "2");
   });
 
   test("rejects invalid coordinates", async () => {
