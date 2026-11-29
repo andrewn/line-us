@@ -1,32 +1,41 @@
 #!/usr/bin/env node
 
 const repl = require("repl");
-const chalk = require("chalk");
+const { styleText } = require("util");
 const connect = require("../main");
 
-const bold = chalk.bold;
+const bold = text => styleText("bold", text);
 
 const write = (...params) => process.stdout.write(...params);
 
 const main = async () => {
-  write(`Connecting to ${bold("lineus")}...`);
-  global.lineus = await connect();
+  // Usage: line-us [host] [port]
+  const host = process.argv[2] || process.env.LINE_US_HOST || "line-us.local";
+  const port = Number(process.argv[3] || process.env.LINE_US_PORT || 1337);
+
+  write(`Connecting to ${bold(host)}...`);
+  const lineus = await connect({ host, port });
   write("connected.");
 
   console.log(`
+${lineus.info.NAME} (firmware ${lineus.info.VERSION})
 
-Type ${bold("lineus")} to issues commands.
-  e.g. ${bold("lineus.home()")} to home the arm.
+Type ${bold("lineus")} to issue commands.
+  e.g. ${bold("await lineus.home()")} to home the arm.
 
 Type ${bold(".exit")} to disconnect and quit.
 `);
 
   const session = repl.start("line-us> ");
+  session.context.lineus = lineus;
   session.on("exit", async () => {
     write("\nDisconnecting...");
     await lineus.disconnect();
-    write("goodbye");
+    write("goodbye\n");
   });
 };
 
-main();
+main().catch(e => {
+  console.error(`\n${e.message}`);
+  process.exit(1);
+});

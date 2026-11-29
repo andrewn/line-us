@@ -1,22 +1,18 @@
 {
   "name": "line-us",
-  "version": "0.0.1",
-  "description": "",
+  "version": "0.1.0",
+  "description": "Control a Line-us drawing robot over the network",
   "main": "main.js",
   "scripts": {
-    "test": "jest"
+    "test": "node --test"
   },
   "bin": {
     "line-us": "bin/line-us"
   },
+  "engines": {
+    "node": ">=20.12"
+  },
   "keywords": ["line-us", "drawing"],
   "author": "Andrew Nicolaou <me@andrewnicolaou.co.uk>",
-  "license": "Apache-2.0",
-  "devDependencies": {
-    "jest": "^22.4.0"
-  },
-  "dependencies": {
-    "chalk": "^2.3.1",
-    "debug": "^3.1.0"
-  }
+  "license": "Apache-2.0"
 }
