@@ -59,10 +59,10 @@ Commands resolve with the parsed response and reject with a
 
 ## Coordinates
 
-Units are roughly 0.1 mm. `z` below 500 is pen down; use `0` for down and
+100 units are 5 mm. `z` below 500 is pen down; use `0` for down and
 `1000` for up. `draw` sends `G01`, a straight line at drawing speed.
-Home is `x: 1000, y: 1000, z: 1000`. The drawable area is approximately
-`x` 650 to 1775 and `y` -1000 to 1000.
+Home is `x: 1000, y: 1000, z: 1000`. The app's drawing area is `x` 650 to 1775 and `y` -1000 to 1000
+([diagram](https://github.com/Line-us/Line-us-Programming/blob/master/Documentation/LineUsDrawingArea.pdf)).
 
 ## Debugging
 

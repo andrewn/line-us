@@ -173,7 +173,7 @@
         button.onclick = attempt(() => send(button.dataset.command));
       });
 
-      // A 40 mm square in the middle of the drawable area
+      // A 20 mm square (100 units are 5 mm) inside the drawing area
       $("square").onclick = attempt(async () => {
         const corners = [[1000, -200], [1400, -200], [1400, 200], [1000, 200], [1000, -200]];
         await send(`G01 X${corners[0][0]} Y${corners[0][1]} Z1000`);
