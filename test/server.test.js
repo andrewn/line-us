@@ -60,6 +60,16 @@ describe("server", () => {
     assert.match(await response.text(), /Line-us test/);
   });
 
+  test("serves the setup page and shared assets", async () => {
+    const setup = await fetch(`${base}/setup`);
+    const script = await fetch(`${base}/common.js`);
+    const style = await fetch(`${base}/style.css`);
+
+    assert.match(await setup.text(), /Line-us setup/);
+    assert.match(script.headers.get("content-type"), /javascript/);
+    assert.match(style.headers.get("content-type"), /css/);
+  });
+
   test("connects, sends a command and disconnects", async () => {
     const connected = await (await post("/api/connect")).json();
     assert.equal(connected.connected, true);

@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Line-us setup</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Line-us setup</h1>
+      <a href="/">Controls</a>
+    </header>
+
+    <ol class="steps" id="steps">
+      <li data-for="find">1. Find device</li>
+      <li data-for="networks password">2. Choose network</li>
+      <li data-for="joining">3. Join</li>
+      <li data-for="done">4. Draw</li>
+    </ol>
+
+    <section class="step" id="step-find">
+      <ol>
+        <li>Hold the button on the Line-us until its light flashes <strong>red</strong>.</li>
+        <li>On this computer, join the WiFi network <strong>Line-us-Setup</strong>.</li>
+        <li>Come back here and press Find.</li>
+      </ol>
+      <div class="row">
+        <button class="primary" id="find">Find my Line-us</button>
+      </div>
+      <p class="message error" id="find-error" hidden></p>
+      <p class="hint">
+        Already on your network? <a href="/">Go straight to the controls</a>.
+      </p>
+    </section>
+
+    <section class="step" id="step-networks" hidden>
+      <p id="found"></p>
+      <p class="spinner" id="scanning">Scanning for networks…</p>
+      <ul class="networks" id="networks" hidden></ul>
+      <p class="message error" id="scan-error" hidden></p>
+      <div class="row">
+        <button id="rescan">Scan again</button>
+        <button id="other">Other network…</button>
+      </div>
+    </section>
+
+    <section class="step" id="step-password" hidden>
+      <form id="join">
+        <p id="other-row" class="row" hidden>
+          <input id="ssid" aria-label="Network name" placeholder="Network name" autocomplete="off" />
+        </p>
+        <p id="chosen"></p>
+        <p class="row">
+          <input id="password" type="password" aria-label="Password" placeholder="Password" autocomplete="off" />
+          <label><input type="checkbox" id="reveal" style="min-width: 0; flex: none" /> Show</label>
+        </p>
+        <p class="message error" id="join-error" hidden></p>
+        <div class="row">
+          <button class="primary">Join</button>
+          <button type="button" id="back">Back</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="step" id="step-joining" hidden>
+      <p class="spinner" id="joining-status"></p>
+      <ol>
+        <li>The Line-us is leaving setup mode to join <strong class="ssid-name"></strong>.</li>
+        <li>Move this computer back to <strong class="ssid-name"></strong> if it does not switch by itself.</li>
+        <li>Watch the light: <strong>solid blue</strong> means it joined, <strong>flashing red</strong> means it could not.</li>
+      </ol>
+      <p class="hint">
+        Looking for it at <code id="looking"></code>. If the light is blue but nothing
+        happens, enter the address your router gave it:
+      </p>
+      <form id="manual" class="row">
+        <input id="address" aria-label="Device address" placeholder="192.168.1.50" />
+        <button>Try this address</button>
+        <button type="button" id="restart">Start again</button>
+      </form>
+    </section>
+
+    <section class="step" id="step-done" hidden>
+      <p class="message ok" id="done-message"></p>
+      <fieldset id="controls">
+        <div class="row">
+          <button data-command="G28">Home</button>
+          <button data-command="G01 Z1000">Pen up</button>
+          <button data-command="G01 Z0">Pen down</button>
+          <button data-command="M114">Position</button>
+        </div>
+      </fieldset>
+      <p class="message error" id="done-error" hidden></p>
+      <p><a href="/">Open all controls</a></p>
+    </section>
+
+    <details id="log-panel">
+      <summary>Log</summary>
+      <pre id="log" aria-live="polite"></pre>
+    </details>
+
+    <script src="/common.js"></script>
+    <script>
+      const STEPS = ["find", "networks", "password", "joining", "done"];
+      const GIVE_UP_AFTER = 3 * 60 * 1000;
+      // The device may keep its access point up while it tries the new
+      // network, so don't read too much into it early on
+      const CHECK_SETUP_AFTER = 20 * 1000;
+
+      const state = { setupHost: "192.168.4.1", name: "line-us", ssid: "", attempt: 0 };
+
+      const show = step => {
+        STEPS.forEach(name => ($(`step-${name}`).hidden = name !== step));
+        const items = [...$("steps").children];
+        const current = items.findIndex(item => item.dataset.for.split(" ").includes(step));
+        items.forEach((item, index) => {
+          item.className = index < current ? "done" : index === current ? "current" : "";
+        });
+        // Leaving the joining step stops its search
+        if (step !== "joining") state.attempt++;
+      };
+
+      const showError = (id, message) => {
+        $(id).textContent = message || "";
+        $(id).hidden = !message;
+        if (message) log(`! ${message}`, "error");
+      };
+
+      const busy = async (button, action) => {
+        button.disabled = true;
+        try {
+          return await action();
+        } finally {
+          button.disabled = false;
+        }
+      };
+
+      // Step 1: find the device on its own network
+      const find = () =>
+        busy($("find"), async () => {
+          showError("find-error");
+          log(`Connecting to ${state.setupHost}...`, "sent");
+          try {
+            const { info } = await post("/api/connect", { host: state.setupHost, timeout: 5000 });
+            foundDevice(info);
+          } catch (e) {
+            showError(
+              "find-error",
+              `No Line-us found at ${state.setupHost}. Check its light is flashing red ` +
+                "and this computer is on the Line-us-Setup network, then try again."
+            );
+          }
+        });
+
+      const foundDevice = info => {
+        state.name = info.NAME || "line-us";
+        log(`Found ${state.name} (firmware ${info.VERSION})`);
+        $("found").textContent = `Found ${state.name}. Choose the network it should join.`;
+        show("networks");
+        scan();
+      };
+
+      // Step 2: choose a network
+      const scan = async () => {
+        showError("scan-error");
+        $("scanning").hidden = false;
+        $("networks").hidden = true;
+        $("rescan").disabled = true;
+        try {
+          log("> M587", "sent");
+          const { networks, raw } = await get("/api/wifi");
+          log(`< ${raw}`);
+          renderNetworks(networks);
+        } catch (e) {
+          showError("scan-error", `Could not scan: ${e.message}`);
+        } finally {
+          $("scanning").hidden = true;
+          $("rescan").disabled = false;
+        }
+      };
+
+      const renderNetworks = networks => {
+        const list = $("networks");
+        const inRange = networks.filter(network => network.visible);
+        list.replaceChildren(
+          ...inRange.map(({ ssid, stored }) => {
+            const button = document.createElement("button");
+            const name = document.createElement("span");
+            name.textContent = ssid;
+            button.append(name);
+            if (stored) {
+              const note = document.createElement("span");
+              note.className = "note";
+              note.textContent = "password saved";
+              button.append(note);
+            }
+            button.onclick = () => choose(ssid, stored);
+            const item = document.createElement("li");
+            item.append(button);
+            return item;
+          })
+        );
+        if (!inRange.length) {
+          const empty = document.createElement("li");
+          empty.className = "empty";
+          empty.textContent = "No networks found. The Line-us only sees 2.4 GHz networks.";
+          list.append(empty);
+        }
+        list.hidden = false;
+      };
+
+      // Step 3: password
+      const choose = (ssid, stored) => {
+        state.ssid = ssid || "";
+        $("other-row").hidden = Boolean(ssid);
+        $("ssid").value = "";
+        $("chosen").textContent = ssid
+          ? stored
+            ? `Password for ${ssid} (leave empty to use the saved one)`
+            : `Password for ${ssid}`
+          : "";
+        $("password").value = "";
+        showError("join-error");
+        show("password");
+        (ssid ? $("password") : $("ssid")).focus();
+      };
+
+      const join = async event => {
+        event.preventDefault();
+        const ssid = state.ssid || $("ssid").value;
+        const password = $("password").value;
+        if (!ssid) return showError("join-error", "Enter the network name.");
+
+        showError("join-error");
+        state.ssid = ssid;
+        document.querySelectorAll(".ssid-name").forEach(el => (el.textContent = ssid));
+        $("joining-status").textContent = `Sending details for ${ssid}…`;
+        $("looking").textContent = `${state.name}.local`;
+        show("joining");
+        const attempt = ++state.attempt;
+
+        try {
+          log(`Joining ${ssid}...`, "sent");
+          const { STATUS } = await post("/api/wifi", { ssid, password });
+          log(`Device: ${STATUS}`);
+        } catch (e) {
+          if (attempt !== state.attempt) return;
+          show("password");
+          return showError("join-error", `The Line-us refused that: ${e.message}`);
+        }
+        if (attempt !== state.attempt) return;
+
+        await post("/api/disconnect").catch(() => {});
+        search(attempt, `${state.name}.local`);
+      };
+
+      // Step 4: wait for the device to appear on the new network
+      const search = async (attempt, host) => {
+        const started = Date.now();
+        const elapsed = () => Date.now() - started;
+        const stale = () => attempt !== state.attempt;
+        $("joining-status").textContent = `Waiting for the Line-us to join ${state.ssid}…`;
+        $("looking").textContent = host;
+
+        while (!stale() && elapsed() < GIVE_UP_AFTER) {
+          try {
+            const { info } = await post("/api/connect", { host, timeout: 4000 });
+            if (stale()) return;
+            return finished(info, host);
+          } catch (e) {}
+
+          if (!stale() && elapsed() > CHECK_SETUP_AFTER && host !== state.setupHost) {
+            try {
+              await post("/api/connect", { host: state.setupHost, timeout: 3000 });
+              if (stale()) return;
+              show("password");
+              return showError(
+                "join-error",
+                `The Line-us went back to setup mode, so it could not join ${state.ssid}. ` +
+                  "Check the password and try again."
+              );
+            } catch (e) {}
+          }
+          await sleep(2000);
+        }
+
+        if (stale()) return;
+        $("joining-status").className = "";
+        $("joining-status").textContent =
+          `Could not find the Line-us at ${host}. If its light is solid blue, ` +
+          "enter its address below. If it is flashing red, start again.";
+        log(`! Gave up looking for ${host}`, "error");
+      };
+
+      const finished = (info, host) => {
+        log(`Connected to ${info.NAME} at ${host}`);
+        $("done-message").textContent =
+          `${info.NAME} is on ${state.ssid || "your network"} at ${host}. Try it out:`;
+        show("done");
+      };
+
+      const restart = async () => {
+        await post("/api/disconnect").catch(() => {});
+        $("joining-status").className = "spinner";
+        showError("find-error");
+        show("find");
+      };
+
+      $("find").onclick = find;
+      $("rescan").onclick = scan;
+      $("other").onclick = () => choose("", false);
+      $("back").onclick = () => show("networks");
+      $("join").onsubmit = join;
+      $("restart").onclick = restart;
+      $("reveal").onchange = () =>
+        ($("password").type = $("reveal").checked ? "text" : "password");
+
+      $("manual").onsubmit = event => {
+        event.preventDefault();
+        const host = $("address").value.trim();
+        if (!host) return;
+        $("joining-status").className = "spinner";
+        search(++state.attempt, host);
+      };
+
+      document.querySelectorAll("[data-command]").forEach(button => {
+        button.onclick = async () => {
+          showError("done-error");
+          try {
+            await send(button.dataset.command);
+          } catch (e) {
+            showError("done-error", e.message);
+          }
+        };
+      });
+
+      // Pick up where the server already is
+      get("/api/status").then(status => {
+        state.setupHost = status.setupHost;
+        if (!status.connected) return show("find");
+        if (status.host === status.setupHost) return foundDevice(status.info);
+        finished(status.info, status.host);
+      });
+      show("find");
+    </script>
+  </body>
+</html>

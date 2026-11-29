@@ -4,50 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Line-us test</title>
-    <style>
-      :root {
-        color-scheme: light dark;
-        --border: color-mix(in srgb, currentColor 25%, transparent);
-        --ok: #1a7f37;
-        --bad: #c62828;
-      }
-      body {
-        font: 16px/1.4 system-ui, sans-serif;
-        max-width: 44rem;
-        margin: 0 auto;
-        padding: 1rem;
-      }
-      h1 { font-size: 1.4rem; margin: 0 0 1rem; }
-      h2 { font-size: 1rem; margin: 1.5rem 0 0.5rem; }
-      .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-      input, button { font: inherit; padding: 0.4rem 0.7rem; }
-      input { flex: 1; min-width: 10rem; }
-      #status::before {
-        content: "";
-        display: inline-block;
-        width: 0.7em;
-        height: 0.7em;
-        border-radius: 50%;
-        margin-right: 0.4em;
-        background: var(--bad);
-      }
-      #status.connected::before { background: var(--ok); }
-      #log {
-        height: 18rem;
-        overflow: auto;
-        margin: 0;
-        padding: 0.5rem;
-        border: 1px solid var(--border);
-        font: 13px/1.5 ui-monospace, monospace;
-        white-space: pre-wrap;
-      }
-      .hint { font-size: 0.85rem; opacity: 0.75; }
-      .error { color: var(--bad); }
-      .sent { opacity: 0.7; }
-    </style>
+    <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <h1>Line-us test</h1>
+    <header>
+      <h1>Line-us test</h1>
+      <a href="/setup">WiFi setup</a>
+    </header>
 
     <p id="status">Not connected</p>
 
@@ -57,7 +20,7 @@
       <button type="button" id="disconnect">Disconnect</button>
     </form>
 
-    <fieldset id="controls" disabled style="border: 0; padding: 0; margin: 0">
+    <fieldset id="controls" disabled>
       <h2>Arm</h2>
       <div class="row">
         <button data-command="G28">Home</button>
@@ -72,23 +35,6 @@
         <button data-command="M115">Capabilities</button>
       </div>
 
-      <h2>WiFi</h2>
-      <form id="wifi" class="row">
-        <input id="ssid" aria-label="Network name" placeholder="Network name" list="networks" autocomplete="off" />
-        <input id="password" aria-label="Password" placeholder="Password" type="password" autocomplete="off" />
-        <button>Join</button>
-        <button type="button" id="scan">Scan</button>
-        <button type="button" id="forget">Forget</button>
-        <datalist id="networks"></datalist>
-      </form>
-      <p class="hint">
-        To set up a device that is not on your network: hold its
-        button until the light flashes red, join the <code>Line-us-Setup</code> WiFi from
-        this computer, connect above to <code>192.168.4.1</code>, then
-        join your network here. The device drops this connection to join
-        it; rejoin your own WiFi and connect to <code>line-us.local</code>.
-      </p>
-
       <h2>G-code</h2>
       <form id="raw" class="row">
         <input id="command" aria-label="G-code" placeholder="G01 X1000 Y0 Z1000" />
@@ -96,45 +42,13 @@
       </form>
     </fieldset>
 
-    <h2>Log</h2>
-    <pre id="log" aria-live="polite"></pre>
+    <details id="log-panel" open>
+      <summary>Log</summary>
+      <pre id="log" aria-live="polite"></pre>
+    </details>
 
+    <script src="/common.js"></script>
     <script>
-      const $ = id => document.getElementById(id);
-
-      const log = (text, className) => {
-        const line = document.createElement("div");
-        line.textContent = text;
-        if (className) line.className = className;
-        $("log").append(line);
-        $("log").scrollTop = $("log").scrollHeight;
-      };
-
-      const post = async (path, body = {}) => {
-        const response = await fetch(path, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body)
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error);
-        return result;
-      };
-
-      const get = async path => {
-        const response = await fetch(path);
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error);
-        return result;
-      };
-
-      const send = async command => {
-        log(`> ${command}`, "sent");
-        const response = await post("/api/command", { command });
-        log(`< ${response.raw}`);
-        return response;
-      };
-
       // Run an action, reporting failure in the log
       const attempt = action => async event => {
         if (event) event.preventDefault();
@@ -142,6 +56,7 @@
           await action(event);
         } catch (e) {
           log(`! ${e.message}`, "error");
+          $("log-panel").open = true;
         }
       };
 
@@ -180,43 +95,6 @@
         for (const [x, y] of corners) await send(`G01 X${x} Y${y} Z0`);
         await send("G01 Z1000");
         await send("G28");
-      });
-
-      $("scan").onclick = attempt(async () => {
-        log("Scanning for WiFi networks...", "sent");
-        const { networks, raw } = await get("/api/wifi");
-        $("networks").replaceChildren(
-          ...networks.map(({ ssid }) => new Option(ssid))
-        );
-        log(`< ${raw}`);
-        networks.forEach(({ ssid, visible, stored }) => {
-          const notes = [visible ? "in range" : "out of range"];
-          if (stored) notes.push("password stored");
-          log(`  ${ssid} (${notes.join(", ")})`);
-        });
-      });
-
-      $("wifi").onsubmit = attempt(async () => {
-        const ssid = $("ssid").value;
-        log(`Joining ${ssid}...`, "sent");
-        const { STATUS } = await post("/api/wifi", {
-          ssid,
-          password: $("password").value
-        });
-        $("password").value = "";
-        log(
-          STATUS === "ok"
-            ? `Stored ${ssid}`
-            : `The device went quiet, which is expected if it is joining ${ssid}. ` +
-                "Blue light: it worked. Flashing red: wrong password."
-        );
-      });
-
-      $("forget").onclick = attempt(async () => {
-        const ssid = $("ssid").value;
-        if (!confirm(`Forget ${ssid === "*" ? "all networks" : ssid}?`)) return;
-        await post("/api/wifi/forget", { ssid });
-        log(`Forgot ${ssid}`);
       });
 
       $("raw").onsubmit = attempt(async () => {

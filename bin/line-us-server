@@ -9,6 +9,7 @@ const { values } = parseArgs({
     port: { type: "string", default: process.env.LINE_US_PORT || "1337" },
     listen: { type: "string", default: "1338" },
     bind: { type: "string", default: "127.0.0.1" },
+    "setup-host": { type: "string", default: "192.168.4.1" },
     help: { type: "boolean", short: "h" }
   }
 });
@@ -19,11 +20,16 @@ if (values.help) {
   --host <host>    Line-us address (default line-us.local)
   --port <port>    Line-us G-code port (default 1337)
   --listen <port>  Port for the web page (default 1338)
-  --bind <address> Address for the web page (default 127.0.0.1)`);
+  --bind <address> Address for the web page (default 127.0.0.1)
+  --setup-host <host>  Line-us address in setup mode (default 192.168.4.1)`);
   process.exit(0);
 }
 
-const server = createServer({ host: values.host, port: Number(values.port) });
+const server = createServer({
+  host: values.host,
+  port: Number(values.port),
+  setupHost: values["setup-host"]
+});
 
 server.listen(Number(values.listen), values.bind, () => {
   console.log(`Line-us test page: http://${values.bind}:${values.listen}/`);
