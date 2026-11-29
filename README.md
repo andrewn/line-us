@@ -40,8 +40,8 @@ The device takes WiFi credentials over the same G-code interface.
 The device then leaves setup mode to join your network, so the
 connection dropping is normal. Blue light means it worked; flashing red
 means the password was wrong and nothing was stored. The G-code spec
-gives no way to quote values, so SSIDs and passwords containing spaces
-are rejected here. The device is 2.4 GHz only.
+shows only bare values, so SSIDs and passwords containing spaces are
+sent in double quotes, which is a guess at what the firmware accepts. The device is 2.4 GHz only.
 
 `await lineus.forgetNetwork("my-ssid")` (or `"*"`) removes stored
 networks.

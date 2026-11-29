@@ -149,12 +149,19 @@ describe("server", () => {
 
   test("rejects WiFi details it cannot send safely", async () => {
     await post("/api/connect");
-    const spaces = await post("/api/wifi", { ssid: "my wifi", password: "pw" });
+    const quotes = await post("/api/wifi", { ssid: 'my"wifi', password: "pw" });
     const missing = await post("/api/wifi", { password: "pw" });
 
-    assert.equal(spaces.status, 400);
+    assert.equal(quotes.status, 400);
     assert.equal(missing.status, 400);
     assert.deepEqual(received, []);
+  });
+
+  test("quotes WiFi details that contain spaces", async () => {
+    await post("/api/connect");
+    await post("/api/wifi", { ssid: "my wifi", password: "pass word" });
+
+    assert.deepEqual(received, ['M587 S"my wifi" P"pass word"']);
   });
 
   test("notices when the device goes away", async () => {

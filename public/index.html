@@ -188,7 +188,7 @@
         $("networks").replaceChildren(
           ...networks.map(({ ssid }) => new Option(ssid))
         );
-        if (!networks.length) log(`< ${raw}`);
+        log(`< ${raw}`);
         networks.forEach(({ ssid, visible, stored }) => {
           const notes = [visible ? "in range" : "out of range"];
           if (stored) notes.push("password stored");
