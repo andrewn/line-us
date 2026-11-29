@@ -33,9 +33,11 @@ describe("server", () => {
       socket.on("data", data => {
         const command = data.replace(/\0/g, "").trim();
         received.push(command);
-        socket.write(
-          command === "BAD" ? "error nope\r\n\0" : "ok X:1000 Y:1000 Z:1000\r\n\0"
-        );
+        if (command.startsWith("M587 S")) {
+          return socket.destroy();
+        }
+        const replies = { BAD: "error nope", M587: "ok home:1 cafe:2 old:3" };
+        socket.write(`${replies[command] || "ok X:1000 Y:1000 Z:1000"}\r\n\0`);
       });
     });
     const devicePort = await listen(device);
@@ -115,6 +117,43 @@ describe("server", () => {
 
     assert.equal(crossOrigin.status, 403);
     assert.equal(formPost.status, 403);
+    assert.deepEqual(received, []);
+  });
+
+  test("lists WiFi networks", async () => {
+    await post("/api/connect");
+    const { networks } = await (await fetch(`${base}/api/wifi`)).json();
+
+    assert.deepEqual(networks, [
+      { ssid: "home", visible: true, stored: true },
+      { ssid: "cafe", visible: true, stored: false },
+      { ssid: "old", visible: false, stored: true }
+    ]);
+  });
+
+  test("joins a WiFi network, expecting the device to leave", async () => {
+    await post("/api/connect");
+    const response = await post("/api/wifi", { ssid: "home", password: "pw" });
+
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).STATUS, "disconnected");
+    assert.deepEqual(received, ["M587 Shome Ppw"]);
+  });
+
+  test("forgets a WiFi network", async () => {
+    await post("/api/connect");
+    await post("/api/wifi/forget", { ssid: "home" });
+
+    assert.deepEqual(received, ["M588 Shome"]);
+  });
+
+  test("rejects WiFi details it cannot send safely", async () => {
+    await post("/api/connect");
+    const spaces = await post("/api/wifi", { ssid: "my wifi", password: "pw" });
+    const missing = await post("/api/wifi", { password: "pw" });
+
+    assert.equal(spaces.status, 400);
+    assert.equal(missing.status, 400);
     assert.deepEqual(received, []);
   });
 

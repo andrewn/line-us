@@ -8,7 +8,7 @@ over its G-code TCP interface (port 1337). No dependencies; needs Node 20.12+.
     npm start            # or: bin/line-us-server --host 192.168.1.50
 
 Open http://127.0.0.1:1338/ for buttons to connect, home the arm, move
-the pen, draw a test square and send raw G-code. The server relays
+the pen, draw a test square, manage WiFi networks and send raw G-code. The server relays
 requests from the page to the device; `--help` lists the options.
 
 ## REPL
@@ -31,7 +31,8 @@ The device takes WiFi credentials over the same G-code interface.
    usable network; otherwise long-press the button.
 2. Join the `Line-us-Setup` WiFi network from your computer.
 3. Connect to the device at the gateway address of that network
-   (probably `192.168.4.1`) and hand over the credentials:
+   (probably `192.168.4.1`) and hand over the credentials, either from
+   the WiFi section of the test page or the REPL:
 
        bin/line-us 192.168.4.1
        line-us> await lineus.listNetworks()

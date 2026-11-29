@@ -41,6 +41,7 @@
         font: 13px/1.5 ui-monospace, monospace;
         white-space: pre-wrap;
       }
+      .hint { font-size: 0.85rem; opacity: 0.75; }
       .error { color: var(--bad); }
       .sent { opacity: 0.7; }
     </style>
@@ -69,8 +70,24 @@
       <div class="row">
         <button data-command="M114">Position</button>
         <button data-command="M115">Capabilities</button>
-        <button data-command="M587">WiFi networks</button>
       </div>
+
+      <h2>WiFi</h2>
+      <form id="wifi" class="row">
+        <input id="ssid" aria-label="Network name" placeholder="Network name" list="networks" autocomplete="off" />
+        <input id="password" aria-label="Password" placeholder="Password" type="password" autocomplete="off" />
+        <button>Join</button>
+        <button type="button" id="scan">Scan</button>
+        <button type="button" id="forget">Forget</button>
+        <datalist id="networks"></datalist>
+      </form>
+      <p class="hint">
+        To set up a device that is not on your network: put it in setup
+        mode (red light), join the <code>Line-us-Setup</code> WiFi from
+        this computer, connect above to <code>192.168.4.1</code>, then
+        join your network here. The device drops this connection to join
+        it; rejoin your own WiFi and connect to <code>line-us.local</code>.
+      </p>
 
       <h2>G-code</h2>
       <form id="raw" class="row">
@@ -99,6 +116,13 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body)
         });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        return result;
+      };
+
+      const get = async path => {
+        const response = await fetch(path);
         const result = await response.json();
         if (!response.ok) throw new Error(result.error);
         return result;
@@ -156,6 +180,43 @@
         for (const [x, y] of corners) await send(`G01 X${x} Y${y} Z0`);
         await send("G01 Z1000");
         await send("G28");
+      });
+
+      $("scan").onclick = attempt(async () => {
+        log("Scanning for WiFi networks...", "sent");
+        const { networks, raw } = await get("/api/wifi");
+        $("networks").replaceChildren(
+          ...networks.map(({ ssid }) => new Option(ssid))
+        );
+        if (!networks.length) log(`< ${raw}`);
+        networks.forEach(({ ssid, visible, stored }) => {
+          const notes = [visible ? "in range" : "out of range"];
+          if (stored) notes.push("password stored");
+          log(`  ${ssid} (${notes.join(", ")})`);
+        });
+      });
+
+      $("wifi").onsubmit = attempt(async () => {
+        const ssid = $("ssid").value;
+        log(`Joining ${ssid}...`, "sent");
+        const { STATUS } = await post("/api/wifi", {
+          ssid,
+          password: $("password").value
+        });
+        $("password").value = "";
+        log(
+          STATUS === "ok"
+            ? `Stored ${ssid}`
+            : `The device went quiet, which is expected if it is joining ${ssid}. ` +
+                "Blue light: it worked. Flashing red: wrong password."
+        );
+      });
+
+      $("forget").onclick = attempt(async () => {
+        const ssid = $("ssid").value;
+        if (!confirm(`Forget ${ssid === "*" ? "all networks" : ssid}?`)) return;
+        await post("/api/wifi/forget", { ssid });
+        log(`Forgot ${ssid}`);
       });
 
       $("raw").onsubmit = attempt(async () => {
