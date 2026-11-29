@@ -27,11 +27,10 @@ resolve, pass the IP address from your router.
 
 The device takes WiFi credentials over the same G-code interface.
 
-1. Put it in setup mode (red light). It starts there when it has no
-   usable network; otherwise long-press the button.
+1. Put it in setup mode: hold the button until the light flashes red.
 2. Join the `Line-us-Setup` WiFi network from your computer.
-3. Connect to the device at the gateway address of that network
-   (probably `192.168.4.1`) and hand over the credentials, either from
+3. Connect to the device at `192.168.4.1`. It waves its arm when the
+   connection opens. Hand over the credentials, either from
    the WiFi section of the test page or the REPL:
 
        bin/line-us 192.168.4.1
