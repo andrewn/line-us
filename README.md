@@ -3,6 +3,14 @@
 Control a [Line-us](https://www.line-us.com) drawing robot from Node.js
 over its G-code TCP interface (port 1337). No dependencies; needs Node 20.12+.
 
+## Test page
+
+    npm start            # or: bin/line-us-server --host 192.168.1.50
+
+Open http://127.0.0.1:1338/ for buttons to connect, home the arm, move
+the pen, draw a test square and send raw G-code. The server relays
+requests from the page to the device; `--help` lists the options.
+
 ## REPL
 
     bin/line-us [host] [port]

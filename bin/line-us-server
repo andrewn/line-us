@@ -1,0 +1,30 @@
+#!/usr/bin/env node
+
+const { parseArgs } = require("util");
+const createServer = require("../lib/server");
+
+const { values } = parseArgs({
+  options: {
+    host: { type: "string", default: process.env.LINE_US_HOST || "line-us.local" },
+    port: { type: "string", default: process.env.LINE_US_PORT || "1337" },
+    listen: { type: "string", default: "1338" },
+    bind: { type: "string", default: "127.0.0.1" },
+    help: { type: "boolean", short: "h" }
+  }
+});
+
+if (values.help) {
+  console.log(`Usage: line-us-server [options]
+
+  --host <host>    Line-us address (default line-us.local)
+  --port <port>    Line-us G-code port (default 1337)
+  --listen <port>  Port for the web page (default 1338)
+  --bind <address> Address for the web page (default 127.0.0.1)`);
+  process.exit(0);
+}
+
+const server = createServer({ host: values.host, port: Number(values.port) });
+
+server.listen(Number(values.listen), values.bind, () => {
+  console.log(`Line-us test page: http://${values.bind}:${values.listen}/`);
+});

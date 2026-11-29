@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Line-us test</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --border: color-mix(in srgb, currentColor 25%, transparent);
+        --ok: #1a7f37;
+        --bad: #c62828;
+      }
+      body {
+        font: 16px/1.4 system-ui, sans-serif;
+        max-width: 44rem;
+        margin: 0 auto;
+        padding: 1rem;
+      }
+      h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+      h2 { font-size: 1rem; margin: 1.5rem 0 0.5rem; }
+      .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+      input, button { font: inherit; padding: 0.4rem 0.7rem; }
+      input { flex: 1; min-width: 10rem; }
+      #status::before {
+        content: "";
+        display: inline-block;
+        width: 0.7em;
+        height: 0.7em;
+        border-radius: 50%;
+        margin-right: 0.4em;
+        background: var(--bad);
+      }
+      #status.connected::before { background: var(--ok); }
+      #log {
+        height: 18rem;
+        overflow: auto;
+        margin: 0;
+        padding: 0.5rem;
+        border: 1px solid var(--border);
+        font: 13px/1.5 ui-monospace, monospace;
+        white-space: pre-wrap;
+      }
+      .error { color: var(--bad); }
+      .sent { opacity: 0.7; }
+    </style>
+  </head>
+  <body>
+    <h1>Line-us test</h1>
+
+    <p id="status">Not connected</p>
+
+    <form id="connect" class="row">
+      <input id="host" aria-label="Device address" placeholder="line-us.local" />
+      <button>Connect</button>
+      <button type="button" id="disconnect">Disconnect</button>
+    </form>
+
+    <fieldset id="controls" disabled style="border: 0; padding: 0; margin: 0">
+      <h2>Arm</h2>
+      <div class="row">
+        <button data-command="G28">Home</button>
+        <button data-command="G01 Z1000">Pen up</button>
+        <button data-command="G01 Z0">Pen down</button>
+        <button id="square">Draw test square</button>
+      </div>
+
+      <h2>Info</h2>
+      <div class="row">
+        <button data-command="M114">Position</button>
+        <button data-command="M115">Capabilities</button>
+        <button data-command="M587">WiFi networks</button>
+      </div>
+
+      <h2>G-code</h2>
+      <form id="raw" class="row">
+        <input id="command" aria-label="G-code" placeholder="G01 X1000 Y0 Z1000" />
+        <button>Send</button>
+      </form>
+    </fieldset>
+
+    <h2>Log</h2>
+    <pre id="log" aria-live="polite"></pre>
+
+    <script>
+      const $ = id => document.getElementById(id);
+
+      const log = (text, className) => {
+        const line = document.createElement("div");
+        line.textContent = text;
+        if (className) line.className = className;
+        $("log").append(line);
+        $("log").scrollTop = $("log").scrollHeight;
+      };
+
+      const post = async (path, body = {}) => {
+        const response = await fetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        return result;
+      };
+
+      const send = async command => {
+        log(`> ${command}`, "sent");
+        const response = await post("/api/command", { command });
+        log(`< ${response.raw}`);
+        return response;
+      };
+
+      // Run an action, reporting failure in the log
+      const attempt = action => async event => {
+        if (event) event.preventDefault();
+        try {
+          await action(event);
+        } catch (e) {
+          log(`! ${e.message}`, "error");
+        }
+      };
+
+      const showStatus = ({ connected, host, info }) => {
+        $("status").className = connected ? "connected" : "";
+        $("status").textContent = connected
+          ? `Connected to ${info.NAME} at ${host} (firmware ${info.VERSION})`
+          : "Not connected";
+        $("controls").disabled = !connected;
+        if (!$("host").value) $("host").value = host;
+      };
+
+      new EventSource("/api/events").onmessage = event =>
+        showStatus(JSON.parse(event.data));
+
+      $("connect").onsubmit = attempt(async () => {
+        const host = $("host").value.trim();
+        log(`Connecting to ${host}...`, "sent");
+        await post("/api/connect", { host });
+        log("Connected");
+      });
+
+      $("disconnect").onclick = attempt(async () => {
+        await post("/api/disconnect");
+        log("Disconnected");
+      });
+
+      document.querySelectorAll("[data-command]").forEach(button => {
+        button.onclick = attempt(() => send(button.dataset.command));
+      });
+
+      // A 40 mm square in the middle of the drawable area
+      $("square").onclick = attempt(async () => {
+        const corners = [[1000, -200], [1400, -200], [1400, 200], [1000, 200], [1000, -200]];
+        await send(`G01 X${corners[0][0]} Y${corners[0][1]} Z1000`);
+        for (const [x, y] of corners) await send(`G01 X${x} Y${y} Z0`);
+        await send("G01 Z1000");
+        await send("G28");
+      });
+
+      $("raw").onsubmit = attempt(async () => {
+        await send($("command").value);
+      });
+    </script>
+  </body>
+</html>

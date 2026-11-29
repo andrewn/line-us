@@ -4,10 +4,12 @@
   "description": "Control a Line-us drawing robot over the network",
   "main": "main.js",
   "scripts": {
+    "start": "node bin/line-us-server",
     "test": "node --test"
   },
   "bin": {
-    "line-us": "bin/line-us"
+    "line-us": "bin/line-us",
+    "line-us-server": "bin/line-us-server"
   },
   "engines": {
     "node": ">=20.12"
